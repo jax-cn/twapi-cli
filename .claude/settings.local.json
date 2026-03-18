@@ -1,0 +1,19 @@
+{
+  "permissions": {
+    "allow": [
+      "WebFetch(domain:docs.twitterapi.io)",
+      "Bash(pip install:*)",
+      "Bash(twapi --help)",
+      "Bash(CLI_ANYTHING_FORCE_INSTALLED=1 python -m pytest cli_anything/twapi/tests/ -v --tb=short 2>&1)",
+      "Bash(gh search:*)",
+      "Bash(gh repo:*)",
+      "WebFetch(domain:raw.githubusercontent.com)",
+      "Bash(gh auth:*)",
+      "Bash(gh api:*)",
+      "Bash(git rm:*)",
+      "Bash(git add:*)",
+      "Bash(rm -rf .git)",
+      "Bash(git init:*)"
+    ]
+  }
+}
