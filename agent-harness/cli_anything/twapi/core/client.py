@@ -1,5 +1,6 @@
 """HTTP client for TwitterAPI.io."""
 import json
+import os
 import sys
 
 import requests
@@ -15,6 +16,35 @@ class APIError(Exception):
         self.error_code = error_code
         self.message = message
         super().__init__(f"[{status_code}] Error {error_code}: {message}")
+
+
+def blipbird_search(query, query_type, cursor):
+    """Fetch one search page without using the TwitterAPI.io client or credentials."""
+    key = os.environ.get("BLIPBIRD_API_KEY", "").strip()
+    if not key:
+        raise APIError(401, 401, "Set BLIPBIRD_API_KEY to use search --blipbird.")
+    params = {"query": query, "queryType": query_type}
+    if cursor:
+        params["cursor"] = cursor
+    try:
+        resp = requests.get(
+            "https://api.blipbird.com/twitter/tweet/advanced_search",
+            params=params, headers={"x-api-key": key}, timeout=20, allow_redirects=False,
+        )
+    except requests.RequestException as exc:
+        raise APIError(503, 503, "Blipbird search request failed.") from exc
+    if resp.status_code != 200:
+        raise APIError(resp.status_code, resp.status_code, f"Blipbird search returned HTTP {resp.status_code}.")
+    try:
+        data = resp.json()
+    except ValueError as exc:
+        raise APIError(502, 502, "Blipbird search returned invalid JSON.") from exc
+    if (not isinstance(data, dict) or data.get("status") in ("error", "failed")
+            or not isinstance(data.get("tweets"), list)
+            or not all(isinstance(t, dict) for t in data["tweets"])
+            or (data.get("has_next_page") and not data.get("next_cursor"))):
+        raise APIError(502, 502, "Blipbird search returned an invalid page.")
+    return data
 
 
 class Client:

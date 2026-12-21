@@ -6,6 +6,9 @@ import sys
 from unittest.mock import patch, MagicMock
 
 import pytest
+from click.testing import CliRunner
+
+from cli_anything.twapi.twapi_cli import cli
 
 from cli_anything.twapi.core.config import load_config, save_config, get_api_key, CONFIG_FILE
 from cli_anything.twapi.core.client import Client, APIError, BASE_URL
@@ -235,3 +238,56 @@ class TestCLISubprocess:
         result = subprocess.run(cmd, capture_output=True, text=True)
         assert result.returncode == 0
         assert "woeid" in result.stdout
+
+
+class TestSearchProvider:
+    def test_default_search_keeps_twapi(self, monkeypatch):
+        monkeypatch.setenv("BLIPBIRD_API_KEY", "other")
+        with patch("cli_anything.twapi.twapi_cli.get_client") as client:
+            client.return_value.advanced_search.return_value = {"tweets": []}
+            result = CliRunner().invoke(cli, ["search", "demo"])
+        assert result.exit_code == 0
+        client.return_value.advanced_search.assert_called_once_with("demo", "Latest", "")
+
+    @patch("cli_anything.twapi.core.client.requests.get")
+    def test_search_uses_separate_key_and_cursor(self, get, monkeypatch):
+        monkeypatch.setenv("BLIPBIRD_API_KEY", "search-only")
+        page = {"tweets": [], "has_next_page": True, "next_cursor": "next"}
+        get.return_value.status_code = 200
+        get.return_value.json.return_value = page
+        with patch("cli_anything.twapi.twapi_cli.get_client") as legacy:
+            result = CliRunner().invoke(cli, [
+                "--api-key", "old", "--json", "search", "demo", "--blipbird",
+                "--type", "Top", "--cursor", "current",
+            ])
+        assert result.exit_code == 0
+        assert json.loads(result.output) == page
+        legacy.assert_not_called()
+        get.assert_called_once_with(
+            "https://api.blipbird.com/twitter/tweet/advanced_search",
+            params={"query": "demo", "queryType": "Top", "cursor": "current"},
+            headers={"x-api-key": "search-only"}, timeout=20, allow_redirects=False,
+        )
+
+    @patch("cli_anything.twapi.core.client.requests.get")
+    def test_missing_key_never_uses_legacy_key(self, get, monkeypatch):
+        monkeypatch.delenv("BLIPBIRD_API_KEY", raising=False)
+        result = CliRunner().invoke(cli, ["--api-key", "old", "search", "demo", "--blipbird"])
+        assert result.exit_code == 1
+        assert "BLIPBIRD_API_KEY" in result.output
+        get.assert_not_called()
+
+    @pytest.mark.parametrize("status,body", [
+        (302, {}), (429, {}), (200, {"status": "error"}), (200, {}),
+    ])
+    @patch("cli_anything.twapi.core.client.requests.get")
+    def test_no_retry_or_fallback(self, get, monkeypatch, status, body):
+        monkeypatch.setenv("BLIPBIRD_API_KEY", "search-only")
+        get.return_value.status_code = status
+        get.return_value.json.return_value = body
+        with patch("cli_anything.twapi.twapi_cli.get_client") as legacy:
+            result = CliRunner().invoke(cli, ["--json", "search", "demo", "--blipbird"])
+        assert result.exit_code == 1
+        assert json.loads(result.output)["error"]
+        get.assert_called_once()
+        legacy.assert_not_called()

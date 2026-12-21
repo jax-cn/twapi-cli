@@ -4,7 +4,7 @@ import sys
 
 import click
 
-from cli_anything.twapi.core.client import Client, APIError
+from cli_anything.twapi.core.client import Client, APIError, blipbird_search
 from cli_anything.twapi.core.config import load_config, save_config, get_api_key
 from cli_anything.twapi.core.session import Session
 from cli_anything.twapi.utils.output import (
@@ -538,8 +538,9 @@ def tweet_retweet(ctx, tweet_id):
 @click.option("--type", "query_type", type=click.Choice(["Latest", "Top"]), default="Latest")
 @click.option("--cursor", default="")
 @click.option("-v", "--verbose", is_flag=True)
+@click.option("--blipbird", is_flag=True, help="Use BLIPBIRD_API_KEY for one paid search page.")
 @click.pass_context
-def search(ctx, query, query_type, cursor, verbose):
+def search(ctx, query, query_type, cursor, verbose, blipbird):
     """Advanced tweet search.
 
     Query examples:
@@ -547,7 +548,6 @@ def search(ctx, query, query_type, cursor, verbose):
       #bitcoin min_faves:100
       to:username filter:media
     """
-    c = get_client(ctx)
 
     def fmt(data):
         tweets = data.get("tweets", [])
@@ -555,7 +555,11 @@ def search(ctx, query, query_type, cursor, verbose):
         click.echo(f"\n{len(tweets)} results")
         print_pagination(data)
 
-    run(ctx, lambda: c.advanced_search(query, query_type, cursor), fmt)
+    if blipbird:
+        run(ctx, lambda: blipbird_search(query, query_type, cursor), fmt)
+    else:
+        c = get_client(ctx)
+        run(ctx, lambda: c.advanced_search(query, query_type, cursor), fmt)
 
 
 # ═══════════════════════════════════════════════════════════
