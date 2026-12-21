@@ -31,6 +31,17 @@ twapi login
 twapi tweet create "Hello from twapi!"
 ```
 
+### Search after the TwitterAPI.io shutdown
+
+The original API is [discontinued](https://twitterapi.io/). For advanced search only, set a separate
+`BLIPBIRD_API_KEY` in your environment and run `twapi --json search "bitcoin" --type Top --blipbird`.
+The key alone does not change the provider. Each invocation requests one paid page, with a minimum
+charge even for an empty page. Start without a cursor. To continue, pass that provider's
+`next_cursor` to the same search with `--cursor` and keep `--blipbird`.
+
+Omit the flag to return to the original client. This does not restore the discontinued API.
+Other commands, including login, writes and monitors, do not use the search key.
+
 ## JSON Mode
 
 Add `--json` for machine-readable output:
